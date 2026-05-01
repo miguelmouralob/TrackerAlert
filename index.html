@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0f1a">
+<link rel="manifest" href="manifest.json">
+<title>TrackAlert</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #080d1a;
+    --surface: #0f1626;
+    --card: #131d30;
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --text: #e8f4f8;
+    --muted: #4a6580;
+    --success: #00ff88;
+    --warn: #ffcc00;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* animated grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    bottom: -200px; left: 50%;
+    transform: translateX(-50%);
+    width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(0,229,255,0.08) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100dvh; padding: 0 0 24px; }
+
+  /* HEADER */
+  header {
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid rgba(0,229,255,0.1);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 36px; height: 36px;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .logo-text {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 28px;
+    letter-spacing: 3px;
+    color: var(--accent);
+  }
+  .logo-sub { font-size: 10px; color: var(--muted); letter-spacing: 2px; margin-top: -4px; }
+
+  /* STATUS BAR */
+  .status-bar {
+    margin: 16px 20px;
+    padding: 10px 16px;
+    background: var(--card);
+    border-radius: 10px;
+    border: 1px solid rgba(0,229,255,0.1);
+    display: flex; align-items: center; gap: 10px;
+    font-size: 11px; color: var(--muted); letter-spacing: 1px;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .status-dot.active { background: var(--success); box-shadow: 0 0 8px var(--success); animation: pulse-dot 1.5s infinite; }
+  .status-dot.waiting { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .status-dot.error { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); }
+  @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  #statusText { flex: 1; }
+
+  /* MAIN METRIC */
+  .metric-section {
+    padding: 20px 24px;
+    text-align: center;
+  }
+  .metric-label { font-size: 10px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; margin-bottom: 8px; }
+  .metric-big {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(80px, 22vw, 120px);
+    line-height: 1;
+    color: var(--accent);
+    text-shadow: 0 0 40px rgba(0,229,255,0.3);
+    transition: color 0.3s, text-shadow 0.3s;
+    letter-spacing: -2px;
+  }
+  .metric-big.goal-reached { color: var(--success); text-shadow: 0 0 60px rgba(0,255,136,0.5); }
+  .metric-unit { font-size: 14px; color: var(--muted); letter-spacing: 2px; margin-top: 4px; }
+
+  /* PROGRESS BAR */
+  .progress-wrap {
+    margin: 0 24px 20px;
+    position: relative;
+  }
+  .progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .progress-label { font-size: 10px; letter-spacing: 2px; color: var(--muted); }
+  .progress-pct { font-size: 12px; color: var(--accent); font-weight: 500; }
+  .progress-track {
+    height: 6px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #00b4d8);
+    border-radius: 3px;
+    width: 0%;
+    transition: width 0.8s cubic-bezier(0.4,0,0.2,1);
+    position: relative;
+  }
+  .progress-fill::after {
+    content: '';
+    position: absolute; right: 0; top: 50%;
+    transform: translateY(-50%);
+    width: 12px; height: 12px;
+    background: white;
+    border-radius: 50%;
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .progress-fill.done { background: linear-gradient(90deg, var(--success), #00cc6a); }
+
+  /* KM MARKERS */
+  .km-markers {
+    margin: 0 24px 20px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .km-chip {
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.08);
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--card);
+    transition: all 0.4s;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .km-chip.reached {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,229,255,0.08);
+  }
+  .km-chip.reached::before { content: '✓'; font-size: 10px; }
+  .km-chip.goal-chip { border-color: var(--accent2); color: var(--accent2); }
+  .km-chip.goal-chip.reached { border-color: var(--success); color: var(--success); background: rgba(0,255,136,0.08); }
+
+  /* STATS ROW */
+  .stats-row {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; margin: 0 20px 20px;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .stat-label { font-size: 9px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+  .stat-value { font-family: 'Bebas Neue', sans-serif; font-size: 28px; color: var(--text); letter-spacing: 1px; line-height: 1; }
+  .stat-unit { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  /* CONFIG */
+  .config-card {
+    margin: 0 20px 20px;
+    background: var(--card);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .config-title { font-size: 10px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 16px; }
+  .config-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .config-label { font-size: 13px; color: var(--text); }
+  .config-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  .distance-control { display: flex; align-items: center; gap: 10px; }
+  .ctrl-btn {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    border: 1px solid rgba(0,229,255,0.3);
+    background: rgba(0,229,255,0.06);
+    color: var(--accent);
+    font-size: 20px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s;
+    user-select: none;
+  }
+  .ctrl-btn:active { background: rgba(0,229,255,0.2); }
+  .ctrl-btn:disabled { opacity: 0.3; pointer-events: none; }
+  #goalDisplay {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 32px;
+    color: var(--accent);
+    min-width: 60px;
+    text-align: center;
+    letter-spacing: 1px;
+  }
+
+  /* MAIN BUTTON */
+  .btn-main {
+    margin: 0 20px;
+    padding: 18px;
+    border-radius: 14px;
+    border: none;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 22px;
+    letter-spacing: 4px;
+    cursor: pointer;
+    width: calc(100% - 40px);
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-main.start {
+    background: linear-gradient(135deg, var(--accent), #0099bb);
+    color: var(--bg);
+    box-shadow: 0 8px 32px rgba(0,229,255,0.25);
+  }
+  .btn-main.stop {
+    background: linear-gradient(135deg, var(--accent2), #cc4400);
+    color: white;
+    box-shadow: 0 8px 32px rgba(255,107,53,0.25);
+  }
+  .btn-main:active { transform: scale(0.97); }
+  .btn-main::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+    pointer-events: none;
+  }
+
+  /* LOG */
+  .log-section { margin: 16px 20px 0; }
+  .log-title { font-size: 10px; letter-spacing: 2px; color: var(--muted); margin-bottom: 10px; }
+  .log-list { display: flex; flex-direction: column; gap: 6px; max-height: 140px; overflow-y: auto; }
+  .log-item {
+    font-size: 11px;
+    padding: 8px 12px;
+    background: var(--card);
+    border-radius: 8px;
+    border-left: 3px solid transparent;
+    color: var(--muted);
+    display: flex; gap: 10px; align-items: center;
+  }
+  .log-item.km { border-color: var(--accent); color: var(--text); }
+  .log-item.goal { border-color: var(--success); color: var(--success); }
+  .log-item.info { border-color: var(--muted); }
+  .log-time { color: var(--muted); flex-shrink: 0; }
+
+  /* CELEBRATION */
+  .celebration {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(8,13,26,0.95);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.4s;
+  }
+  .celebration.show { opacity: 1; pointer-events: all; }
+  .celebration-icon { font-size: 72px; animation: bounce 0.6s infinite alternate; }
+  @keyframes bounce { from{transform:scale(1)} to{transform:scale(1.1)} }
+  .celebration-title { font-family: 'Bebas Neue', sans-serif; font-size: 48px; color: var(--success); letter-spacing: 4px; text-align: center; text-shadow: 0 0 40px rgba(0,255,136,0.6); }
+  .celebration-sub { font-size: 13px; color: var(--muted); text-align: center; }
+  .celebration-btn {
+    margin-top: 16px; padding: 14px 32px;
+    background: var(--success); color: var(--bg);
+    border: none; border-radius: 10px;
+    font-family: 'Bebas Neue', sans-serif; font-size: 20px; letter-spacing: 3px;
+    cursor: pointer;
+  }
+
+  /* scrollbar */
+  .log-list::-webkit-scrollbar { width: 4px; }
+  .log-list::-webkit-scrollbar-track { background: transparent; }
+  .log-list::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo-icon">📍</div>
+    <div>
+      <div class="logo-text">TrackAlert</div>
+      <div class="logo-sub">MONITOR DE DISTÂNCIA</div>
+    </div>
+  </header>
+
+  <div class="status-bar">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Aguardando início</span>
+    <span id="gpsAccuracy"></span>
+  </div>
+
+  <div class="metric-section">
+    <div class="metric-label">distância percorrida</div>
+    <div class="metric-big" id="distDisplay">0.00</div>
+    <div class="metric-unit">QUILÔMETROS</div>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress-header">
+      <span class="progress-label">progresso até a meta</span>
+      <span class="progress-pct" id="progressPct">0%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
+
+  <div class="km-markers" id="kmMarkers"></div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-label">Velocidade</div>
+      <div class="stat-value" id="speedVal">0.0</div>
+      <div class="stat-unit">km/h</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Tempo</div>
+      <div class="stat-value" id="timeVal">00:00</div>
+      <div class="stat-unit">min:seg</div>
+    </div>
+  </div>
+
+  <div class="config-card" id="configCard">
+    <div class="config-title">Configuração</div>
+    <div class="config-row">
+      <div>
+        <div class="config-label">Meta de distância</div>
+        <div class="config-sub">Aviso de voz a cada km + ao chegar na meta</div>
+      </div>
+      <div class="distance-control">
+        <button class="ctrl-btn" id="btnMinus">−</button>
+        <div id="goalDisplay">5 km</div>
+        <button class="ctrl-btn" id="btnPlus">+</button>
+      </div>
+    </div>
+  </div>
+
+  <button class="btn-main start" id="mainBtn">INICIAR ATIVIDADE</button>
+
+  <div class="log-section">
+    <div class="log-title">REGISTRO DE EVENTOS</div>
+    <div class="log-list" id="logList">
+      <div class="log-item info"><span class="log-time">--:--</span><span>App pronto. Configure sua meta e inicie a atividade.</span></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- CELEBRATION OVERLAY -->
+<div class="celebration" id="celebration">
+  <div class="celebration-icon">🏆</div>
+  <div class="celebration-title">META BATIDA!</div>
+  <div class="celebration-sub" id="celebSub"></div>
+  <button class="celebration-btn" onclick="closeCelebration()">CONTINUAR</button>
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let isRunning = false;
+  let goalKm = 5;
+  let totalDist = 0;       // meters
+  let lastPos = null;
+  let watchId = null;
+  let startTime = null;
+  let timerInterval = null;
+  let nextKmAlert = 1;     // next whole km to announce
+  let synth = window.speechSynthesis;
+  let ptVoice = null;
+
+  // ── DOM refs ───────────────────────────────────────────────────────────────
+  const distDisplay  = document.getElementById('distDisplay');
+  const progressFill = document.getElementById('progressFill');
+  const progressPct  = document.getElementById('progressPct');
+  const statusDot    = document.getElementById('statusDot');
+  const statusText   = document.getElementById('statusText');
+  const gpsAccuracy  = document.getElementById('gpsAccuracy');
+  const speedVal     = document.getElementById('speedVal');
+  const timeVal      = document.getElementById('timeVal');
+  const mainBtn      = document.getElementById('mainBtn');
+  const configCard   = document.getElementById('configCard');
+  const goalDisplay  = document.getElementById('goalDisplay');
+  const kmMarkers    = document.getElementById('kmMarkers');
+  const logList      = document.getElementById('logList');
+  const celebration  = document.getElementById('celebration');
+  const celebSub     = document.getElementById('celebSub');
+
+  // ── Load voice ─────────────────────────────────────────────────────────────
+  function loadVoices() {
+    const voices = synth.getVoices();
+    ptVoice = voices.find(v => v.lang.startsWith('pt')) || voices[0] || null;
+  }
+  loadVoices();
+  if (speechSynthesis.onvoiceschanged !== undefined) speechSynthesis.onvoiceschanged = loadVoices;
+
+  function speak(text) {
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'pt-BR';
+    if (ptVoice) u.voice = ptVoice;
+    u.rate = 0.95;
+    u.pitch = 1.05;
+    u.volume = 1;
+    synth.speak(u);
+  }
+
+  // ── Goal controls ──────────────────────────────────────────────────────────
+  document.getElementById('btnMinus').addEventListener('click', () => {
+    if (goalKm > 1) { goalKm--; updateGoalUI(); }
+  });
+  document.getElementById('btnPlus').addEventListener('click', () => {
+    if (goalKm < 50) { goalKm++; updateGoalUI(); }
+  });
+
+  function updateGoalUI() {
+    goalDisplay.textContent = goalKm + ' km';
+    buildKmMarkers();
+  }
+
+  function buildKmMarkers() {
+    kmMarkers.innerHTML = '';
+    for (let k = 1; k <= goalKm; k++) {
+      const chip = document.createElement('div');
+      chip.className = 'km-chip' + (k === goalKm ? ' goal-chip' : '');
+      chip.id = 'chip-' + k;
+      chip.textContent = k + 'km';
+      kmMarkers.appendChild(chip);
+    }
+  }
+  buildKmMarkers();
+
+  // ── Log ────────────────────────────────────────────────────────────────────
+  function addLog(msg, type = 'info') {
+    const now = new Date();
+    const t = now.toTimeString().slice(0, 5);
+    const item = document.createElement('div');
+    item.className = 'log-item ' + type;
+    item.innerHTML = `<span class="log-time">${t}</span><span>${msg}</span>`;
+    logList.prepend(item);
+  }
+
+  // ── Distance helpers ───────────────────────────────────────────────────────
+  function haversine(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const φ1 = lat1 * Math.PI / 180, φ2 = lat2 * Math.PI / 180;
+    const Δφ = (lat2 - lat1) * Math.PI / 180;
+    const Δλ = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(Δφ/2)**2 + Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  }
+
+  // ── GPS callback ───────────────────────────────────────────────────────────
+  function onPosition(pos) {
+    const { latitude, longitude, speed, accuracy } = pos.coords;
+
+    gpsAccuracy.textContent = accuracy ? `±${Math.round(accuracy)}m` : '';
+
+    if (!isRunning) return;
+
+    if (lastPos) {
+      const d = haversine(lastPos.lat, lastPos.lon, latitude, longitude);
+      // filter noise: skip if accuracy poor or movement implausibly fast
+      if (accuracy < 50 && d < 500) {
+        totalDist += d;
+      }
+    }
+    lastPos = { lat: latitude, lon: longitude };
+
+    // speed
+    const kmh = speed != null ? (speed * 3.6) : null;
+    if (kmh !== null) speedVal.textContent = kmh.toFixed(1);
+
+    updateDisplay();
+    checkAlerts();
+  }
+
+  function onError(err) {
+    setStatus('GPS indisponível: ' + err.message, 'error');
+  }
+
+  // ── Update UI ──────────────────────────────────────────────────────────────
+  function updateDisplay() {
+    const km = totalDist / 1000;
+    distDisplay.textContent = km.toFixed(2);
+    const pct = Math.min(100, (km / goalKm) * 100);
+    progressFill.style.width = pct + '%';
+    progressPct.textContent = Math.round(pct) + '%';
+
+    if (km >= goalKm) {
+      distDisplay.classList.add('goal-reached');
+      progressFill.classList.add('done');
+    }
+  }
+
+  function checkAlerts() {
+    const km = totalDist / 1000;
+
+    // intermediate km alerts
+    while (nextKmAlert <= goalKm && km >= nextKmAlert) {
+      const chip = document.getElementById('chip-' + nextKmAlert);
+      if (chip) chip.classList.add('reached');
+
+      if (nextKmAlert < goalKm) {
+        const remaining = goalKm - nextKmAlert;
+        speak(`${nextKmAlert} quilômetro${nextKmAlert > 1 ? 's' : ''} concluído${nextKmAlert > 1 ? 's' : ''}. Faltam ${remaining} quilômetro${remaining > 1 ? 's' : ''}.`);
+        addLog(`✓ ${nextKmAlert}km — faltam ${remaining}km`, 'km');
+      } else {
+        // goal reached
+        speak(`Parabéns! Você completou ${goalKm} quilômetros! Meta atingida!`);
+        addLog(`🏆 Meta de ${goalKm}km atingida!`, 'goal');
+        showCelebration();
+      }
+      nextKmAlert++;
+    }
+  }
+
+  // ── Timer ──────────────────────────────────────────────────────────────────
+  function startTimer() {
+    startTime = Date.now();
+    timerInterval = setInterval(() => {
+      const elapsed = Date.now() - startTime;
+      const mins = Math.floor(elapsed / 60000);
+      const secs = Math.floor((elapsed % 60000) / 1000);
+      timeVal.textContent = String(mins).padStart(2,'0') + ':' + String(secs).padStart(2,'0');
+    }, 1000);
+  }
+
+  // ── Status helper ──────────────────────────────────────────────────────────
+  function setStatus(msg, state = '') {
+    statusText.textContent = msg;
+    statusDot.className = 'status-dot' + (state ? ' ' + state : '');
+  }
+
+  // ── Start / Stop ───────────────────────────────────────────────────────────
+  mainBtn.addEventListener('click', () => {
+    if (!isRunning) startRide(); else stopRide();
+  });
+
+  function startRide() {
+    if (!navigator.geolocation) {
+      alert('Seu navegador não suporta GPS.');
+      return;
+    }
+
+    // reset
+    totalDist = 0;
+    lastPos = null;
+    nextKmAlert = 1;
+    distDisplay.classList.remove('goal-reached');
+    progressFill.classList.remove('done');
+    progressFill.style.width = '0%';
+    progressPct.textContent = '0%';
+    speedVal.textContent = '0.0';
+    timeVal.textContent = '00:00';
+    buildKmMarkers();
+    logList.innerHTML = '';
+
+    isRunning = true;
+    mainBtn.textContent = 'PARAR ATIVIDADE';
+    mainBtn.className = 'btn-main stop';
+    configCard.style.opacity = '0.4';
+    configCard.style.pointerEvents = 'none';
+    document.getElementById('btnMinus').disabled = true;
+    document.getElementById('btnPlus').disabled = true;
+
+    setStatus('Obtendo sinal GPS...', 'waiting');
+
+    watchId = navigator.geolocation.watchPosition(onPosition, onError, {
+      enableHighAccuracy: true,
+      maximumAge: 2000,
+      timeout: 10000
+    });
+
+    startTimer();
+    setStatus('Rastreando — bora lá! 🏃', 'active');
+    addLog('Atividade iniciada. Meta: ' + goalKm + 'km', 'info');
+    speak(`Tudo certo! Meta de ${goalKm} quilômetros configurada. Boa atividade!`);
+  }
+
+  function stopRide() {
+    isRunning = false;
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    clearInterval(timerInterval);
+
+    mainBtn.textContent = 'INICIAR ATIVIDADE';
+    mainBtn.className = 'btn-main start';
+    configCard.style.opacity = '1';
+    configCard.style.pointerEvents = 'auto';
+    document.getElementById('btnMinus').disabled = false;
+    document.getElementById('btnPlus').disabled = false;
+
+    const km = (totalDist / 1000).toFixed(2);
+    setStatus('Finalizado — ' + km + 'km percorridos', '');
+    addLog(`Atividade encerrada com ${km}km`, 'info');
+    speak(`Atividade finalizada. Você percorreu ${km.replace('.',',')} quilômetros. Parabéns!`);
+  }
+
+  // ── Celebration ────────────────────────────────────────────────────────────
+  function showCelebration() {
+    celebSub.textContent = `Você completou ${goalKm}km! Incrível! 🏅`;
+    celebration.classList.add('show');
+  }
+  function closeCelebration() {
+    celebration.classList.remove('show');
+  }
+
+  // ── Service Worker ────────────────────────────────────────────────────────────
+  window.addEventListener('load', () => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('service-worker.js')
+        .then(() => console.log('Service Worker registrado'))
+        .catch(err => console.log('Erro no SW:', err));
+    }
+  });
+</script>
+</body>
+</html>
